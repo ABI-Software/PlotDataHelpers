@@ -25,20 +25,20 @@ import { applyFilter, extractTitles, convertToPlotlyData } from '@abi-software/p
 
 ## @opencor/plot data
 
-`toOpenCORPlotData` converts the Plotly-shaped line traces produced by this package into the data of [@opencor/plot](https://github.com/opencor/plot), a Vue 3 plotting component. It doesn't depend on @opencor/plot itself.
+`toOpenCORPlotData` converts the Plotly-shaped line traces produced by this package into the data of [@opencor/plot](https://github.com/opencor/plot) (0.20261209.1 or later), a Vue 3 plotting component. It doesn't depend on @opencor/plot itself.
 
 ```js
 import {toOpenCORPlotData} from '@abi-software/plotdatahelpers'
 
-const {data, title, ranges} = toOpenCORPlotData(plotly_data, plotly_layout)
-// <OpenCORPlot :data="data" theme="light" />, with `title` shown above it
-// (@opencor/plot has no plot title), then plot.setRanges(ranges) once mounted.
+const {data} = toOpenCORPlotData(plotly_data, plotly_layout)
+// <OpenCORPlot :data="data" theme="light" />
 ```
 
 - Values may be strings (e.g. from PapaParse); they become `Float64Array`s, with `NaN` (a gap) where there is no number.
 - Traces whose `visible` is `false` or `'legendonly'` are left out, and other trace types (e.g. heatmaps) are ignored. Colours come from `line.color`, `marker.color`, `layout.colorway` or Plotly's default colourway, by the position of the trace, so they don't change when traces are hidden.
-- @opencor/plot only plots numbers, so x values that are dates or times of day (e.g. `3:42:40.863 PM`) become seconds from the first value, which is added to the x axis title, and other text becomes the index of each distinct value.
-- Names and titles are HTML to @opencor/plot, so they are escaped.
+- The plot title, the axis titles and the explicit axis ranges (as the ranges when the zoom is reset) come from the layout. They are also returned as `title` and `ranges`.
+- @opencor/plot only plots numbers, so x values that are dates or times of day (e.g. `3:42:40.863 PM`) become seconds from the first value, and other text becomes the index of each distinct value. Their original text (or category) labels them, as tick labels and in the hover tooltip. The CSV export has the numbers, so the x column says what they are (e.g. `Time (s from 3:42:40.863 PM)`).
+- Names and titles are HTML to @opencor/plot, so they are escaped. Labels are plain text.
 
 ## uPlot heatmap
 

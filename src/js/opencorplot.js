@@ -3,8 +3,10 @@
  * (https://github.com/opencor/plot), i.e. its `PlotData`.
  *
  * @opencor/plot only plots numbers, so x values that are dates or times of day
- * become seconds from the first value (which goes into the x axis title), and
- * other text becomes the index of each distinct value.
+ * become seconds from the first value, and other text becomes the index of each
+ * distinct value. These x values are labelled with their original text (e.g.
+ * `3:42:40.863 PM`) or category, which @opencor/plot shows as tick labels and in
+ * its hover tooltip.
  *
  * This module doesn't depend on @opencor/plot (or Vue, or uPlot).
  */
@@ -127,17 +129,45 @@ function traceColor(trace, index, colorway) {
   return typeof color === 'string' && color !== '' ? color : colorway[index % colorway.length]
 }
 
+const labelText = v => (isBlank(v) ? '' : String(v).trim())
+
+/**
+ * The labels of the x axis (its `labels`), or null for numeric x values: the
+ * original text of dates and times of day, and the name of each category.
+ * Label texts are plain text to @opencor/plot, so they aren't escaped.
+ */
+function xAxisLabels(xType, xCache, state) {
+  if (xType === 'category') {
+    const texts = Array.from(state.categories.keys(), labelText)
+    return {values: Float64Array.from(texts, (_, i) => i), texts}
+  }
+  if (xType !== 'date' && xType !== 'time') return null
+  // Each distinct x array (usually only one, shared by all the traces) labels its
+  // own values; @opencor/plot sorts them and ignores repeated values.
+  const entries = Array.from(xCache)
+  const length = entries.reduce((total, [, values]) => total + values.length, 0)
+  const values = entries.length === 1 ? entries[0][1] : new Float64Array(length)
+  const texts = new Array(length)
+  let offset = 0
+  for (const [raw, converted] of entries) {
+    if (values !== converted) values.set(converted, offset)
+    for (let i = 0; i < converted.length; i++) texts[offset + i] = labelText(raw[i])
+    offset += converted.length
+  }
+  return {values, texts}
+}
+
 /**
  * Convert Plotly-shaped line traces and layout into @opencor/plot data.
  *
  * Returns {data, title, ranges, xType}:
- *  - data: the `PlotData` to give to @opencor/plot. Traces whose `visible` is
- *    false or 'legendonly' are left out; non-line traces (e.g. heatmaps) are
- *    ignored.
- *  - title: the plot title (plain text, from `layout.title`). @opencor/plot
- *    doesn't show one, so the caller should.
- *  - ranges: {x, y}, the explicit axis ranges of the layout (or null), to apply
- *    with the plot's `setRanges()` once it is mounted.
+ *  - data: the `PlotData` to give to @opencor/plot, with the plot title, the axis
+ *    titles, labels (for non-numeric x values) and explicit ranges. Traces whose
+ *    `visible` is false or 'legendonly' are left out; non-line traces (e.g.
+ *    heatmaps) are ignored.
+ *  - title: the plot title (plain text, from `layout.title`).
+ *  - ranges: {x, y}, the explicit axis ranges of the layout (or null), which are
+ *    also the `range` of the axes of `data`.
  *  - xType: 'numeric', 'date', 'time' (time of day) or 'category'.
  */
 export function toOpenCORPlotData(traces, layout) {
@@ -151,9 +181,17 @@ export function toOpenCORPlotData(traces, layout) {
   let xType = detectXType(xArrays)
   if (xType === 'category' && isTimeOfDay(xArrays)) xType = 'time'
 
-  const xTitle = titleText(layout?.xaxis?.title)
-  const yTitle = titleText(layout?.yaxis?.title)
+  const xTitle = titleText(layout?.xaxis?.title).trim()
+  const yTitle = titleText(layout?.yaxis?.title).trim()
   const colorway = Array.isArray(layout?.colorway) && layout.colorway.length ? layout.colorway : DEFAULT_COLORWAY
+
+  // What the x values are, in the CSV export, which has the values rather than their labels.
+  let xValue = xTitle || 'x'
+  if (xType === 'date' || xType === 'time') {
+    xValue = `${xTitle || 'Time'} (s from ${firstNonBlank(xArrays) ?? ''})`
+  } else if (xType === 'category') {
+    xValue = `${xTitle || 'Category'} (index)`
+  }
 
   const state = {origin: null, categories: new Map()}
   // Traces that share their x values (as Plotly traces often do) share their Float64Array.
@@ -170,29 +208,29 @@ export function toOpenCORPlotData(traces, layout) {
       name: escapeHtml(name),
       traceId: name,
       x,
-      xValue: xTitle || 'x',
+      xValue,
       y: toY(trace.y, x.length),
       yValue: name,
-      color: traceColor(trace, index, colorway)
+      line: {color: traceColor(trace, index, colorway)}
     }
   })
 
-  let xAxisTitle = xTitle ? escapeHtml(xTitle) : ''
-  if (xType === 'date' || xType === 'time') {
-    const start = firstNonBlank(xArrays)
-    xAxisTitle = `${xAxisTitle || 'Time'} (s from ${escapeHtml(start ?? '')})`
-  } else if (xType === 'category') {
-    xAxisTitle = `${xAxisTitle || 'Category'} (index)`
-  }
+  const title = titleText(layout?.title)
+  const ranges = {x: axisRange(layout?.xaxis), y: axisRange(layout?.yaxis)}
+
+  const xAxis = {}
+  if (xTitle) xAxis.title = escapeHtml(xTitle)
+  const labels = xAxisLabels(xType, xCache, state)
+  if (labels) xAxis.labels = labels
+  if (ranges.x) xAxis.range = ranges.x
+  const yAxis = {}
+  if (yTitle) yAxis.title = escapeHtml(yTitle)
+  if (ranges.y) yAxis.range = ranges.y
 
   const data = {traces: plotTraces}
-  if (xAxisTitle) data.xAxisTitle = xAxisTitle
-  if (yTitle) data.yAxisTitle = escapeHtml(yTitle)
+  if (title) data.title = escapeHtml(title)
+  if (Object.keys(xAxis).length) data.xAxis = xAxis
+  if (Object.keys(yAxis).length) data.yAxis = yAxis
 
-  return {
-    data,
-    title: titleText(layout?.title),
-    ranges: {x: axisRange(layout?.xaxis), y: axisRange(layout?.yaxis)},
-    xType
-  }
+  return {data, title, ranges, xType}
 }
