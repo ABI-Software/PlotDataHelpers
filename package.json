@@ -1,6 +1,6 @@
 {
   "name": "@abi-software/plotdatahelpers",
-  "version": "0.2.0-beta.0",
+  "version": "0.2.0-beta.1",
   "scripts": {
     "build-bundle": "vite build && vite build --config vite.uplot.config.js",
     "version": "npm run build-bundle",
