@@ -4,6 +4,8 @@ import {inflateMetadata} from './js/common'
 import {toPlotly as toTimeseriesPlotly, applyFilter as applyTimeseriesFilter, extractTitles as extractTimeseriesTitles} from './js/timeseries'
 import {toPlotly as toHeatmapPlotly, applyFilter as applyHeatmapFilter, extractTitles as extractHeatmapTitles} from './js/heatmap'
 
+export {toOpenCORPlotData} from './js/opencorplot'
+
 const KNOWN_VERSIONS = ['1.2.0', '1.1.0']
 const KNOWN_PLOT_TYPES = ['timeseries', 'heatmap']
 
